@@ -1,5 +1,162 @@
-<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#10101c"><title>Shopping List</title><style>
-*{box-sizing:border-box}body{--bg:#10101c;--panel:#19192b;--text:#f5f3ff;--muted:#aaa5c6;--border:#303047;--accent:#7445ef;margin:0;background:var(--bg);color:var(--text);font:16px system-ui,sans-serif}body.light{--bg:#f5f3fb;--panel:#fff;--text:#242039;--muted:#68617c;--border:#ded9eb}main{max-width:540px;margin:auto;padding:20px 16px 110px}header,.row,.grouphead,nav,.summary{display:flex;align-items:center;gap:12px}header{justify-content:space-between;margin-bottom:22px}h1{font-size:26px;margin:0}h2{margin:0;font-size:19px}button,input,select{font:inherit;color:inherit;border:1px solid var(--border);border-radius:12px;background:var(--panel);padding:12px;min-height:44px}button{cursor:pointer}button.primary{background:var(--accent);color:white;border:0;font-weight:650}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #a68aff}input,select{min-width:0;width:100%}.hero{background:linear-gradient(125deg,#34206f,#6333d4);color:white;padding:24px 20px;border-radius:20px;margin-bottom:20px}.hero p{margin:6px 0 0;color:#ded3ff}.hero span{font-size:30px;float:right}form,.group,.summary,.settings{background:var(--panel);border:1px solid var(--border);border-radius:17px;padding:14px;margin-bottom:16px}form label{display:block;font-size:12px;color:var(--muted);margin:0 0 6px}.fields{display:grid;grid-template-columns:1fr 90px 100px;gap:8px;margin:12px 0}.fields>div:first-child{grid-column:1/-1}.fields>div:last-child{grid-column:1/-1}.fields .quantity{grid-column:1/2}.fields .unit{grid-column:2/4}form button{width:100%}.group{padding:0;overflow:hidden}.grouphead{padding:14px;justify-content:space-between;font-weight:650}.count{color:var(--muted);font-size:13px}.row{padding:12px;border-top:1px solid var(--border)}.row input{width:23px;height:23px;min-height:0;accent-color:var(--accent);flex-shrink:0}.name{flex:1;overflow-wrap:anywhere}.done .name{text-decoration:line-through;color:var(--muted)}.icon{padding:8px;border:0;background:transparent;color:var(--muted)}.delete{color:#ef7184}.summary{justify-content:space-between;flex-wrap:wrap;font-size:14px}.progress{height:6px;background:var(--border);border-radius:8px;overflow:hidden;margin:0 0 20px}.progress div{height:100%;background:var(--accent)}nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,540px);background:var(--panel);border:1px solid var(--border);border-radius:20px 20px 0 0;padding:10px 8px max(12px,env(safe-area-inset-bottom));justify-content:space-around}nav button{border:0;background:transparent;color:var(--muted);flex:1;font-size:13px}nav button span{display:block;font-size:22px}nav button.active{color:#a58aff;font-weight:bold}.empty{text-align:center;color:var(--muted);padding:25px}.settings button{width:100%;margin-top:10px} [hidden]{display:none!important}
-</style></head><body><main><header><h1>🛒 Shopping List</h1><button id="theme" aria-label="Toggle theme">☀</button></header><section class="hero"><span>🛍️</span><h2>Shop Smart!</h2><p>Never forget anything again.</p></section><form id="add"><h2 id="formtitle">Add an item</h2><div class="fields"><div><label for="name">Item name</label><input id="name" placeholder="e.g. Eggs" required maxlength="150"></div><div class="quantity"><label for="qty">Quantity</label><input id="qty" type="number" min="0.01" step="any" value="1" required></div><div class="unit"><label for="unit">Unit</label><select id="unit"><option value="">Pieces</option><option>kg</option><option>g</option><option>L</option><option>mL</option><option>packs</option><option>bottles</option></select></div><div><label for="date">Shopping date</label><input id="date" type="date" required></div></div><button class="primary" id="submit">＋ Add item</button><button type="button" id="cancel" hidden>Cancel edit</button></form><section id="list"></section><section id="stats"><div class="summary"><span id="status"></span><button id="clear">Clear completed</button></div><div class="progress"><div id="bar"></div></div></section><section class="settings" id="settings" hidden><h2>Settings</h2><p>Your items are saved in this browser on this device.</p><button id="reset">Delete all items</button></section><nav><button data-tab="all" class="active"><span>🛒</span>My List</button><button data-tab="done"><span>✓</span>Completed</button><button data-tab="settings"><span>⚙</span>Settings</button></nav></main><script>
-const $=id=>document.getElementById(id), key='shopping-list-v1';function localDate(d=new Date()){return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}let items=[],tab='all',editing=null;try{items=JSON.parse(localStorage.getItem(key)||'[]');if(!Array.isArray(items))items=[];document.body.classList.toggle('light',localStorage.getItem(key+'theme')==='light')}catch(e){}$('date').value=localDate();function save(){try{localStorage.setItem(key,JSON.stringify(items))}catch(e){alert('Browser storage unavailable. Changes may not be saved.')}render()}function el(tag,cls,txt){let n=document.createElement(tag);if(cls)n.className=cls;if(txt!==undefined)n.textContent=txt;return n}function btn(txt,label,fn,cls='icon'){let b=el('button',cls,txt);b.setAttribute('aria-label',label);b.onclick=fn;return b}function dateLabel(s){let d=new Date(s+'T00:00:00'),y=new Date();y.setDate(y.getDate()-1);return (s===localDate()?'Today · ':s===localDate(y)?'Yesterday · ':'')+d.toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})}function render(){let list=$('list');list.replaceChildren();let visible=items.filter(i=>tab!=='done'||i.done);let dates=[...new Set(visible.map(i=>i.date))].sort().reverse();for(let date of dates){let all=items.filter(i=>i.date===date),group=el('div','group'),head=el('div','grouphead');head.append(el('span','','▦ '+dateLabel(date)),el('span','count',`${all.filter(i=>i.done).length} / ${all.length}`));group.append(head);for(let i of visible.filter(i=>i.date===date)){let row=el('div','row'+(i.done?' done':'')),check=el('input');check.type='checkbox';check.checked=i.done;check.setAttribute('aria-label','Mark '+i.name+' purchased');check.onchange=()=>{i.done=check.checked;save()};row.append(check,el('span','name',`${i.qty}${i.unit?' '+i.unit:''} × ${i.name}`),btn('✎','Edit '+i.name,()=>edit(i)),btn('×','Delete '+i.name,()=>{items=items.filter(x=>x.id!==i.id);if(editing===i.id)resetForm();save()},'icon delete'));group.append(row)}list.append(group)}if(!visible.length)list.append(el('p','empty',tab==='done'?'No completed items yet.':'Your list is empty. Add your first item above.'));let done=items.filter(i=>i.done).length;$('status').textContent=`${done} of ${items.length} items completed`;$('bar').style.width=(items.length?done/items.length*100:0)+'%';$('clear').disabled=!done;$('add').hidden=tab!=='all';list.hidden=tab==='settings';$('stats').hidden=tab==='settings';$('settings').hidden=tab!=='settings';document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));$('theme').textContent=document.body.classList.contains('light')?'☾':'☀'}function resetForm(){editing=null;$('add').reset();$('date').value=localDate();$('formtitle').textContent='Add an item';$('submit').textContent='＋ Add item';$('cancel').hidden=true}function edit(i){tab='all';editing=i.id;$('name').value=i.name;$('qty').value=i.qty;$('unit').value=i.unit;$('date').value=i.date;$('formtitle').textContent='Edit item';$('submit').textContent='Save changes';$('cancel').hidden=false;render();$('name').focus();window.scrollTo({top:0,behavior:'smooth'})}$('add').onsubmit=e=>{e.preventDefault();let name=$('name').value.trim(),qty=Number($('qty').value);if(!name||!Number.isFinite(qty)||qty<=0)return;let data={name,qty,unit:$('unit').value,date:$('date').value};if(editing!==null){let i=items.find(i=>i.id===editing);if(i)Object.assign(i,data)}else items.push({...data,id:Date.now()+'-'+Math.random(),done:false});resetForm();save()};$('cancel').onclick=resetForm;$('clear').onclick=()=>{if(confirm('Remove all completed items?')){items=items.filter(i=>!i.done);resetForm();save()}};$('reset').onclick=()=>{if(confirm('Delete every shopping item?')){items=[];resetForm();save()}};$('theme').onclick=()=>{document.body.classList.toggle('light');try{localStorage.setItem(key+'theme',document.body.classList.contains('light')?'light':'dark')}catch(e){}render()};document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});render();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#101010">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shopping List">
+<title>Shopping List</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<style>
+:root{color-scheme:dark;font:16px system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--bg:#101010;--surface:#191919;--text:#f5f5f5;--muted:#a4a4a4;--line:#303030;--yellow:#ffd438;--accent-text:#101010}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);min-height:100dvh}
+body.light{color-scheme:light;--bg:#faf9f4;--surface:#fff;--text:#161616;--muted:#666;--line:#ddd9cb;--yellow:#d6ac00;--accent-text:#111}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:transparent}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
+button:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}
+main{max-width:560px;margin:auto;padding:calc(26px + env(safe-area-inset-top)) 22px calc(110px + env(safe-area-inset-bottom))}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:28px}
+h1{font-size:27px;line-height:1.1;letter-spacing:-1px;margin:0;font-weight:750}
+h2{margin:0;font-size:17px;letter-spacing:-.25px}
+.primary{background:var(--yellow);color:var(--accent-text);height:44px;border-radius:10px;padding:0 15px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:nowrap}
+.plus{font-size:23px;line-height:1;font-weight:400}
+#addButton{height:36px;padding:0 11px;border-radius:8px;font-size:13px;gap:5px;margin-top:16px}
+#addButton .plus{font-size:19px}
+#list .date-group:last-child{margin-bottom:0}
+.date-group{margin:0 0 29px}
+.grouphead{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:0 0 10px;border-bottom:1px solid var(--line)}
+.grouphead h2{font-size:14px;color:var(--yellow);font-weight:650}
+.count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.item{display:flex;align-items:center;border-bottom:1px solid var(--line);min-height:58px;gap:3px}
+.dot{width:38px;min-height:54px;flex:0 0 38px;display:grid;place-items:center;padding:0;margin-left:-8px}
+.dot-mark{height:9px;width:9px;border-radius:50%;background:var(--yellow);display:grid;place-items:center;transition:transform .15s}
+.dot:active .dot-mark{transform:scale(.8)}
+.done .dot-mark{height:19px;width:19px;background:var(--yellow);color:#151515;font-size:12px;font-weight:800}
+.item-details{display:grid;grid-template-columns:minmax(0,1fr) max-content;align-items:center;gap:18px;text-align:left;flex:1;min-width:0;padding:15px 0;min-height:58px}
+.name{font-size:17px;overflow-wrap:anywhere}
+.quantity{font-size:17px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right}
+.done .name{color:var(--muted);text-decoration:line-through}
+.done .quantity{color:var(--muted)}
+.empty{color:var(--muted);text-align:center;padding:65px 8px;margin:0}
+nav{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,560px);padding:9px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);border-top:1px solid var(--line);display:flex;z-index:2}
+nav button{flex:1;min-height:53px;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:550}
+nav button[aria-current="page"]{color:var(--yellow)}
+nav svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.settings{border-top:1px solid var(--line)}
+.setting{display:flex;align-items:center;justify-content:space-between;padding:17px 0;text-align:left;width:100%;border-bottom:1px solid var(--line);min-height:54px}
+.setting span:last-child{color:var(--muted);font-size:14px}
+.danger{color:#ff8989}
+dialog{width:min(100% - 28px,470px);max-height:calc(100dvh - 30px);border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--text);padding:22px;box-shadow:0 20px 80px #0008;overflow:auto}
+dialog::backdrop{background:#0009}
+.dialog-header{display:flex;align-items:center;justify-content:space-between;margin:0 0 18px}
+.dialog-header button{font-size:24px;color:var(--muted);width:40px;height:40px}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:6px}
+input,select{width:100%;min-width:0;min-height:46px;background:var(--bg);border:1px solid var(--line);border-radius:9px;padding:11px 12px}
+.field{margin-bottom:16px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+form .primary{width:100%;margin-top:6px}
+#delete{margin-top:12px;width:100%;min-height:42px}
+#notice{position:fixed;bottom:calc(80px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:12px 15px;background:var(--yellow);color:#111;border-radius:8px;z-index:4;font-size:13px}
+@media(max-width:360px){main{padding-left:16px;padding-right:16px}h1{font-size:23px}.primary{padding:0 11px}.item-details{gap:10px}}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="heading">Shopping List</h1></header>
+<section id="list" aria-label="Shopping items"></section>
+<button id="addButton" class="primary"><span class="plus" aria-hidden="true">+</span> Add item</button>
+<section id="settings" class="settings" hidden>
+<button class="setting" id="theme"><span>Appearance</span><span id="themeLabel">Black</span></button>
+<button class="setting" id="install" hidden><span>Install app</span><span aria-hidden="true">↓</span></button>
+<button class="setting" id="clear"><span>Clear purchased items</span><span aria-hidden="true">›</span></button>
+<button class="setting danger" id="reset"><span>Delete all items</span><span aria-hidden="true">›</span></button>
+</section>
+</main>
+<nav aria-label="Navigation">
+<button data-tab="all" aria-current="page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6h.01M4 12h.01M4 18h.01" stroke-width="4"/></svg>Lists</button>
+<button data-tab="done"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>Purchased</button>
+<button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3M5 5l2 2m10 10 2 2M19 5l-2 2M7 17l-2 2"/></svg>Settings</button>
+</nav>
+<dialog id="editor" aria-labelledby="editorTitle">
+<form id="form">
+<div class="dialog-header"><h2 id="editorTitle">Add item</h2><button type="button" id="close" aria-label="Close">×</button></div>
+<div class="field"><label for="name">Item</label><input id="name" placeholder="Eggs" required maxlength="150" autocomplete="off"></div>
+<div class="fields"><div class="field"><label for="qty">Quantity</label><input id="qty" type="number" inputmode="decimal" min="0.01" step="any" required value="1"></div>
+<div class="field"><label for="unit">Unit</label><select id="unit"><option value="">Pieces</option><option>kg</option><option>g</option><option>L</option><option>mL</option><option>packs</option><option>bottles</option></select></div></div>
+<div class="field"><label for="date">Date</label><input id="date" type="date" required></div>
+<button class="primary" type="submit" id="submit">Add item</button>
+<button class="danger" type="button" id="delete" hidden>Delete item</button>
+</form>
+</dialog>
+<div id="notice" role="status" hidden></div>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const KEY='shopping-list-v1', THEME_KEY='shopping-list-yellow-theme';
+let items=[],tab='all',editing=null,lastDate='',pendingInstall,noticeTimer;
+function localDate(date=new Date()){return date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'+String(date.getDate()).padStart(2,'0')}
+try{const saved=JSON.parse(localStorage.getItem(KEY)||'[]');if(Array.isArray(saved))items=saved;document.body.classList.toggle('light',localStorage.getItem(THEME_KEY)==='light')}catch(e){}
+function notice(message){$('notice').textContent=message;$('notice').hidden=false;clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>$('notice').hidden=true,3500)}
+function element(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(items))}catch(e){notice('Unable to save to this browser.')}render()}
+function label(date){const d=new Date(date+'T00:00:00');return d.toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})}
+function render(){
+  $('heading').textContent=tab==='settings'?'Settings':tab==='done'?'Purchased':'Shopping List';
+  $('addButton').hidden=tab!=='all';
+  $('list').hidden=tab==='settings';$('settings').hidden=tab!=='settings';
+  $('themeLabel').textContent=document.body.classList.contains('light')?'Light':'Black';
+  document.querySelectorAll('nav button').forEach(b=>{if(b.dataset.tab===tab)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  const visible=items.filter(i=>tab!=='done'||i.done), list=$('list');list.replaceChildren();
+  for(const date of [...new Set(visible.map(i=>i.date))].sort().reverse()){
+    const all=items.filter(i=>i.date===date), group=element('section','date-group'), head=element('div','grouphead');
+    head.append(element('h2','',label(date)),element('span','count',all.filter(i=>i.done).length+'/'+all.length));group.append(head);
+    for(const i of visible.filter(i=>i.date===date)){
+      const row=element('div','item'+(i.done?' done':''));
+      const dot=element('button','dot'), mark=element('span','dot-mark',i.done?'✓':'');
+      dot.type='button';dot.setAttribute('aria-label','Mark '+i.name+' '+(i.done?'not purchased':'purchased'));dot.setAttribute('aria-pressed',String(!!i.done));dot.append(mark);
+      dot.onclick=()=>{i.done=!i.done;save()};
+      const detail=element('button','item-details');detail.type='button';detail.setAttribute('aria-label','Edit '+i.name);detail.append(element('span','name',i.name),element('span','quantity',i.qty+(i.unit?' '+i.unit:'')));detail.onclick=()=>openEditor(i);
+      row.append(dot,detail);group.append(row);
+    }
+    list.append(group);
+  }
+  if(!visible.length)list.append(element('p','empty',tab==='done'?'No purchased items':'No items yet'));
+  $('clear').disabled=!items.some(i=>i.done);$('reset').disabled=!items.length;
+}
+function openEditor(i){
+  editing=i?i.id:null;
+  $('editorTitle').textContent=i?'Edit item':'Add item';$('submit').textContent=i?'Save changes':'Add item';$('delete').hidden=!i;
+  $('name').value=i?i.name:'';$('qty').value=i?i.qty:1;$('unit').value=i?i.unit:'';$('date').value=i?i.date:(lastDate||localDate());
+  $('editor').showModal();$('name').focus();
+}
+$('addButton').onclick=()=>openEditor(null);
+$('close').onclick=()=>$('editor').close();
+$('editor').addEventListener('close',()=>{editing=null});
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const name=$('name').value.trim(),qty=Number($('qty').value),date=$('date').value;
+  if(!name||!Number.isFinite(qty)||qty<=0||!date){if(!name)$('name').focus();return}
+  const fields={name,qty,date,unit:$('unit').value};
+  if(editing!==null){const item=items.find(i=>i.id===editing);if(item)Object.assign(item,fields)}
+  else{items.push({...fields,id:globalThis.crypto?.randomUUID?.()||Date.now()+'-'+Math.random(),done:false});lastDate=date}
+  $('editor').close();save();
+};
+$('delete').onclick=()=>{if(editing!==null&&confirm('Delete this item?')){items=items.filter(i=>i.id!==editing);$('editor').close();save()}};
+$('clear').onclick=()=>{if(confirm('Clear purchased items?')){items=items.filter(i=>!i.done);save()}};
+$('reset').onclick=()=>{if(confirm('Delete all items?')){items=[];save()}};
+$('theme').onclick=()=>{document.body.classList.toggle('light');try{localStorage.setItem(THEME_KEY,document.body.classList.contains('light')?'light':'black')}catch(e){}render()};
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;render()});
+window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();pendingInstall=event;$('install').hidden=false});
+$('install').onclick=async()=>{if(pendingInstall){const prompt=pendingInstall;pendingInstall=null;$('install').hidden=true;try{await prompt.prompt();await prompt.userChoice}catch(e){notice('Use your browser menu to install.')}}};
+window.addEventListener('appinstalled',()=>{$('install').hidden=true;pendingInstall=null});
+if('serviceWorker' in navigator&&window.isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+render();
+</script>
+</body>
+</html>
